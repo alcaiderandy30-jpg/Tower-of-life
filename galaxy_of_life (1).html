@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Galaxy of Life — Tower of Life</title>
+<style>
+  :root { color-scheme: dark; --cyan:#75eaff; --gold:#ffd77a; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; width:100%; height:100%; overflow:hidden; background:#030514; font-family:system-ui,-apple-system,Segoe UI,sans-serif; }
+  #scene { position:fixed; inset:0; }
+  canvas { display:block; }
+  .hud { position:fixed; z-index:2; color:#eefaff; pointer-events:none; }
+  .brand { top:22px; left:24px; text-shadow:0 0 18px #59cfff; }
+  .brand h1 { margin:0; font-size:clamp(20px,3vw,34px); letter-spacing:.14em; font-weight:800; }
+  .brand p { margin:5px 0 0; color:#a9cde9; letter-spacing:.22em; font-size:10px; }
+  .info { left:24px; bottom:24px; max-width:310px; padding:15px 17px; border:1px solid #7bdfff55; border-radius:14px; background:#071329b8; backdrop-filter:blur(12px); box-shadow:0 0 30px #1675b533; }
+  .info strong { display:block; color:var(--gold); letter-spacing:.12em; font-size:12px; margin-bottom:5px; }
+  .info span { color:#c7def4; font-size:12px; line-height:1.5; }
+  .controls { right:22px; bottom:24px; display:flex; gap:8px; pointer-events:auto; flex-wrap:wrap; justify-content:flex-end; }
+  button { color:#eafaff; background:#102544cc; border:1px solid #70dfff88; border-radius:999px; padding:10px 14px; cursor:pointer; font-weight:650; box-shadow:0 0 18px #1687bd22; }
+  button:hover, button:focus-visible { background:#1b4770; outline:2px solid #8beaff; }
+  .hint { top:24px; right:24px; font-size:11px; color:#b4d5ef; text-align:right; }
+  #loading { position:fixed; inset:0; display:grid; place-items:center; color:#bdefff; letter-spacing:.2em; background:#030514; z-index:5; transition:opacity .6s; }
+  @media(max-width:600px) {
+    .brand { top:15px; left:15px; }
+    .hint { top:75px; left:15px; right:auto; text-align:left; }
+    .info { left:12px; bottom:76px; right:12px; max-width:none; padding:11px 13px; }
+    .controls { left:12px; right:12px; bottom:12px; justify-content:center; }
+    button { padding:8px 11px; font-size:11px; }
+  }
+</style>
+</head>
+<body>
+<div id="loading">AWAKENING THE GALAXY…</div>
+<div id="scene"></div>
+<header class="hud brand"><h1>GALAXY OF LIFE</h1><p>THE COSMIC REALM • SEVEN ELEMENTAL FLOORS</p></header>
+<div class="hud hint">DRAG TO ROTATE · SCROLL TO ZOOM</div>
+<div class="hud info"><strong id="elementTitle">THE TOWER OF LIFE</strong><span id="elementText">The Tower of Life has seven floors, each protected by an Elemental Guardian. Choose a floor to discover its power.</span></div>
+<div class="hud controls">
+  <button data-element="Fire">🔥 Fire</button><button data-element="Water">🌊 Water</button>
+  <button data-element="Earth">🌿 Earth</button><button data-element="Air">🌪 Air</button>
+  <button data-element="Lightning">⚡ Lightning</button><button data-element="Ice">❄ Ice</button>
+  <button data-element="Light">✨ Light</button><button id="reset">Reset view</button>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x030514);
+scene.fog = new THREE.FogExp2(0x05091d, 0.012);
+const camera = new THREE.PerspectiveCamera(55, innerWidth/innerHeight, 0.1, 500);
+camera.position.set(0, 13, 29);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.35;
+document.querySelector('#scene').appendChild(renderer.domElement);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.minDistance = 12; controls.maxDistance = 65;
+controls.target.set(0,5,0);
+
+scene.add(new THREE.AmbientLight(0x8aaaff,1.4));
+const key = new THREE.PointLight(0xffc76b,180,90); key.position.set(0,12,4); scene.add(key);
+const blue = new THREE.PointLight(0x258dff,90,70); blue.position.set(-12,5,-8); scene.add(blue);
+
+const starGeo = new THREE.BufferGeometry(), starCount=4200, positions=new Float32Array(starCount*3);
+for(let i=0;i<starCount;i++){ const r=55+Math.random()*100, a=Math.random()*Math.PI*2, y=(Math.random()-.5)*100; positions[i*3]=Math.cos(a)*r; positions[i*3+1]=y; positions[i*3+2]=Math.sin(a)*r; }
+starGeo.setAttribute('position',new THREE.BufferAttribute(positions,3));
+scene.add(new THREE.Points(starGeo,new THREE.PointsMaterial({color:0xb9dcff,size:.22,transparent:true,opacity:.9})));
+
+const galaxy = new THREE.Group(); scene.add(galaxy);
+const disk = new THREE.Mesh(new THREE.TorusGeometry(12,1.4,16,180),new THREE.MeshBasicMaterial({color:0x285dcb,transparent:true,opacity:.12}));
+disk.rotation.x=Math.PI/2; disk.position.y=1.3; galaxy.add(disk);
+for(let i=0;i<7;i++){
+ const ring=new THREE.Mesh(new THREE.TorusGeometry(7.5+i*1.1,.025,8,180),new THREE.MeshBasicMaterial({color:i%2?0x5c8dff:0xffcb75,transparent:true,opacity:.42}));
+ ring.rotation.x=Math.PI/2; ring.position.y=.3+i*.42; galaxy.add(ring);
+}
+// central platform
+const base = new THREE.Mesh(new THREE.CylinderGeometry(5.2,6.2,.8,12),new THREE.MeshStandardMaterial({color:0x101c43,metalness:.85,roughness:.24,emissive:0x142d77,emissiveIntensity:.6}));
+base.position.y=.4; galaxy.add(base);
+const rim = new THREE.Mesh(new THREE.TorusGeometry(5.35,.12,12,100),new THREE.MeshBasicMaterial({color:0x79eaff}));
+rim.rotation.x=Math.PI/2; rim.position.y=.85; galaxy.add(rim);
+
+// Tower body: stacked tapering crystal-like sections
+const tower = new THREE.Group(); galaxy.add(tower);
+const goldMat=new THREE.MeshStandardMaterial({color:0xd9ad58,metalness:.8,roughness:.2,emissive:0x7a4310,emissiveIntensity:.55});
+const stoneMat=new THREE.MeshStandardMaterial({color:0x253b70,metalness:.72,roughness:.28,emissive:0x142b65,emissiveIntensity:.65});
+function addCone(r1,r2,h,y,mat,sides=8){const m=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,sides),mat);m.position.y=y;tower.add(m);return m;}
+addCone(1.9,2.5,1.2,1.35,stoneMat,10);
+// Seven distinct luminous floors of the Tower of Life
+const floorColors=[0xff623d,0x39c9ff,0x7ed957,0xc6edff,0xb477ff,0x8defff,0xffdf82];
+const floorNames=['FIRE','WATER','EARTH','AIR','LIGHTNING','ICE','LIGHT'];
+for(let f=0;f<7;f++){
+  const y=2.55+f*1.32;
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(1.52-f*.105,.075,10,64),
+    new THREE.MeshBasicMaterial({color:floorColors[f],transparent:true,opacity:.9}));
+  ring.position.y=y; tower.add(ring);
+  const balcony=new THREE.Mesh(new THREE.CylinderGeometry(1.58-f*.105,1.68-f*.105,.16,10),
+    new THREE.MeshStandardMaterial({color:0x1a2b55,metalness:.8,roughness:.24,emissive:floorColors[f],emissiveIntensity:.16}));
+  balcony.position.y=y-.12; tower.add(balcony);
+  const windowBand=new THREE.Mesh(new THREE.CylinderGeometry(1.38-f*.105,1.48-f*.105,.72,10,1,true),
+    new THREE.MeshBasicMaterial({color:floorColors[f],wireframe:true,transparent:true,opacity:.24}));
+  windowBand.position.y=y+.36; tower.add(windowBand);
+  const rune=new THREE.Mesh(new THREE.OctahedronGeometry(.19,0),
+    new THREE.MeshBasicMaterial({color:floorColors[f]}));
+  rune.position.set(0,y+.42,1.42-f*.105); tower.add(rune);
+}
+addCone(1.35,1.85,1.5,2.9,stoneMat,10);
+addCone(.7,1.35,2.0,8.5,goldMat,8);
+addCone(.12,.72,2.8,12.25,stoneMat,8);
+const spire = new THREE.Mesh(new THREE.ConeGeometry(.35,2.2,8),goldMat); spire.position.y=14.7; tower.add(spire);
+for(let j=0;j<8;j++){const a=j*Math.PI/4; const p=new THREE.Mesh(new THREE.ConeGeometry(.28,3.2,5),goldMat);p.position.set(Math.cos(a)*1.55,3.1,Math.sin(a)*1.55);p.rotation.z=(Math.cos(a))*.18;p.rotation.x=(Math.sin(a))*.18;tower.add(p);}
+const core = new THREE.Mesh(new THREE.SphereGeometry(.9,32,32),new THREE.MeshBasicMaterial({color:0xffdf91}));
+core.position.y=6.8;tower.add(core);
+const coreGlow=new THREE.PointLight(0xffc45d,80,24);coreGlow.position.copy(core.position);tower.add(coreGlow);
+const lifeTree=new THREE.Group();lifeTree.position.set(0,2.0,2.02);tower.add(lifeTree);
+const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.09,.18,1.5,8),goldMat);trunk.position.y=0.75;lifeTree.add(trunk);
+for(let b=0;b<7;b++){const branch=new THREE.Mesh(new THREE.CylinderGeometry(.025,.07,1.0,6),goldMat);branch.position.set(Math.sin(b)*.35,1.25,0);branch.rotation.z=(b-3)*.18;lifeTree.add(branch);}
+const canopy=new THREE.Mesh(new THREE.SphereGeometry(.58,16,16),new THREE.MeshBasicMaterial({color:0xffe8a2,wireframe:true}));canopy.position.y=1.75;lifeTree.add(canopy);
+
+// Elemental spheres and orbit paths
+const elements=[
+ {name:'Fire',color:0xff572d,emoji:'🔥',desc:'The force of flame, courage, transformation and raw energy.'},
+ {name:'Water',color:0x29bfff,emoji:'🌊',desc:'The force of oceans, healing, adaptability and flowing life.'},
+ {name:'Earth',color:0x8ad34e,emoji:'🌿',desc:'The force of roots, stone, growth and protection.'},
+ {name:'Air',color:0xc4eaff,emoji:'🌪',desc:'The force of wind, freedom, movement and speed.'},
+ {name:'Lightning',color:0xb66aff,emoji:'⚡',desc:'The force of storms, electricity and sudden power.'},
+ {name:'Ice',color:0x8cecff,emoji:'❄',desc:'The force of frost, crystal, patience and preservation.'},
+ {name:'Light',color:0xffdf72,emoji:'✨',desc:'The force of radiance, hope, creation and renewal.'}
+];
+const orbs=[];
+elements.forEach((e,i)=>{
+ const angle=i/7*Math.PI*2, radius=9.1, y=2.4+(i%3)*1.35;
+ const group=new THREE.Group();group.position.set(Math.cos(angle)*radius,y,Math.sin(angle)*radius);galaxy.add(group);
+ const orb=new THREE.Mesh(new THREE.IcosahedronGeometry(.85,2),new THREE.MeshStandardMaterial({color:e.color,emissive:e.color,emissiveIntensity:1.1,metalness:.35,roughness:.18}));
+ group.add(orb);
+ const halo=new THREE.Mesh(new THREE.TorusGeometry(1.15,.035,8,48),new THREE.MeshBasicMaterial({color:e.color,transparent:true,opacity:.85}));
+ halo.rotation.x=Math.PI/2.5;group.add(halo);
+ const light=new THREE.PointLight(e.color,18,9);group.add(light);
+ orbs.push({group,orb,baseAngle:angle,radius,y,element:e});
+});
+const planets=[];
+for(let i=0;i<5;i++){const p=new THREE.Mesh(new THREE.SphereGeometry(.7+i*.22,24,24),new THREE.MeshStandardMaterial({color:[0x4c7dbb,0x9b5d9c,0x427e67,0xb17a50,0x6b75ba][i],roughness:1}));p.position.set(Math.cos(i*1.25)* (19+i),-3+i*1.6,Math.sin(i*1.25)*(19+i));scene.add(p);planets.push(p);}
+
+function selectElement(name){
+ const e=elements.find(x=>x.name===name); if(!e)return;
+ document.querySelector('#elementTitle').textContent=e.emoji+'  '+e.name.toUpperCase()+' FLOOR';
+ document.querySelector('#elementText').textContent='Floor '+(elements.indexOf(e)+1)+' of 7 — '+e.desc+' Find this floor’s guardian and earn its elemental power.';
+ const target=orbs.find(o=>o.element.name===name); if(target){camera.position.set(target.group.position.x*1.7, target.group.position.y+3, target.group.position.z*1.7+8);controls.target.copy(target.group.position);}
+}
+document.querySelectorAll('[data-element]').forEach(b=>b.addEventListener('click',()=>selectElement(b.dataset.element)));
+document.querySelector('#reset').addEventListener('click',()=>{camera.position.set(0,13,29);controls.target.set(0,5,0);document.querySelector('#elementTitle').textContent='THE TOWER OF LIFE';document.querySelector('#elementText').textContent='The Tower of Life has seven floors, each protected by an Elemental Guardian. Choose a floor to discover its power.';});
+const clock=new THREE.Clock();
+function animate(){requestAnimationFrame(animate);const t=clock.getElapsedTime();tower.rotation.y=Math.sin(t*.18)*.04;core.scale.setScalar(1+Math.sin(t*2)*.055);orbs.forEach((o,i)=>{const a=o.baseAngle+t*(.12+i*.006);o.group.position.set(Math.cos(a)*o.radius,o.y+Math.sin(t*1.2+i)*.35,Math.sin(a)*o.radius);o.orb.rotation.y=t*.35+i;o.orb.rotation.x=t*.2;});disk.rotation.z=t*.025;controls.update();renderer.render(scene,camera);}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+document.querySelector('#loading').style.opacity='0';setTimeout(()=>document.querySelector('#loading').remove(),650);
+</script>
+</body>
+</html>
